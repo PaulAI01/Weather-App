@@ -67,7 +67,7 @@ export const DailyForecastCard: React.FC<DailyForecastCardProps> = ({ daily, tem
                   <div className="text-[11px] text-slate-500">{formatDateShort(timeStr)}</div>
                 </div>
 
-                <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${condition.badgeBg}`}>
+                <span className="text-xs font-medium text-slate-300">
                   {condition.label}
                 </span>
               </div>
