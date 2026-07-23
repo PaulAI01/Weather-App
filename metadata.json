@@ -1,0 +1,6 @@
+{
+  "name": "Weather Intelligence",
+  "description": "City weather lookup with Open-Meteo current & 7-day forecast data, interactive charts, and smart planning recommendations.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
