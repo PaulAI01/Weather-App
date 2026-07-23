@@ -51,12 +51,18 @@ export default function App() {
       )}`;
 
       const res = await fetch(url);
-      if (!res.ok) {
-        const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.error || `Failed to fetch weather data (Status ${res.status})`);
+      const resText = await res.text();
+      let data: WeatherData;
+      try {
+        data = JSON.parse(resText);
+      } catch {
+        throw new Error(`Server returned invalid response (${res.status})`);
       }
 
-      const data: WeatherData = await res.json();
+      if (!res.ok) {
+        throw new Error((data as any)?.error || `Failed to fetch weather data (Status ${res.status})`);
+      }
+
       setWeatherData(data);
       addRecentSearch(city);
     } catch (err: any) {
@@ -107,8 +113,10 @@ export default function App() {
           let geoCity: GeocodingResult;
 
           if (res.ok) {
-            const data = await res.json();
-            if (data.results && data.results.length > 0) {
+            const resText = await res.text();
+            let data: any = null;
+            try { data = JSON.parse(resText); } catch { data = null; }
+            if (data && data.results && data.results.length > 0) {
               geoCity = data.results[0];
             } else {
               geoCity = {

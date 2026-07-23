@@ -1,11 +1,68 @@
 import express from 'express';
 import path from 'path';
+import https from 'https';
+import http from 'http';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+/**
+ * Robust JSON fetcher using native Node.js https/http modules.
+ * Bypasses global undici fetch proxy TLS handshake errors ('wrong version number')
+ * caused by environment HTTPS_PROXY settings in containerized runtime.
+ */
+function safeFetchJson(urlStr: string): Promise<any> {
+  return new Promise((resolve, reject) => {
+    const url = new URL(urlStr);
+    const client = url.protocol === 'https:' ? https : http;
+
+    const req = client.get(
+      urlStr,
+      {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; WeatherApp/1.0)',
+          'Accept': 'application/json',
+        },
+      },
+      (res) => {
+        let body = '';
+        res.on('data', (chunk) => {
+          body += chunk;
+        });
+        res.on('end', () => {
+          if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
+            try {
+              resolve(JSON.parse(body));
+            } catch (e: any) {
+              reject(new Error(`JSON parse error: ${e.message}`));
+            }
+          } else {
+            reject(new Error(`API status ${res.statusCode}: ${body.slice(0, 150)}`));
+          }
+        });
+      }
+    );
+
+    req.on('error', (err) => {
+      // Fallback attempt with fetch if direct https module fails
+      fetch(urlStr)
+        .then(async (r) => {
+          if (!r.ok) throw new Error(`HTTP status ${r.status}`);
+          return r.json();
+        })
+        .then(resolve)
+        .catch(() => reject(err));
+    });
+
+    req.setTimeout(12000, () => {
+      req.destroy();
+      reject(new Error('Connection request timeout'));
+    });
+  });
+}
 
 async function startServer() {
   const app = express();
@@ -28,13 +85,8 @@ async function startServer() {
 
       const count = req.query.count || '10';
       const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name.trim())}&count=${count}&language=en&format=json`;
-      
-      const response = await fetch(url);
-      if (!response.ok) {
-        throw new Error(`Geocoding failed with status ${response.status}`);
-      }
 
-      const data = await response.json();
+      const data = await safeFetchJson(url);
       res.json(data);
     } catch (err: any) {
       console.error('Geocode API error:', err);
@@ -69,7 +121,7 @@ async function startServer() {
         'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,rain,showers,snowfall,weather_code,cloud_cover,pressure_msl,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index'
       );
 
-      // Hourly forecast params (note: 'time' is auto-included by Open-Meteo, not specified in parameter list)
+      // Hourly forecast params (note: 'time' is auto-included by Open-Meteo)
       url.searchParams.set(
         'hourly',
         'temperature_2m,relative_humidity_2m,dew_point_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,uv_index,is_day'
@@ -81,14 +133,7 @@ async function startServer() {
         'weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,sunrise,sunset,uv_index_max,precipitation_sum,rain_sum,showers_sum,snowfall_sum,precipitation_hours,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant'
       );
 
-      const response = await fetch(url.toString());
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error(`Open-Meteo Forecast API error (${response.status}):`, errorText);
-        throw new Error(`Forecast API failed with status ${response.status}: ${errorText}`);
-      }
-
-      const data = await response.json();
+      const data = await safeFetchJson(url.toString());
       res.json(data);
     } catch (err: any) {
       console.error('Forecast API handler error:', err);
@@ -188,6 +233,11 @@ Format your response clearly with emojis and short bullet points. Keep it engagi
         note: err.message
       });
     }
+  });
+
+  // Catch-all 404 for any unhandled /api routes before Vite SPA fallback
+  app.use('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found' });
   });
 
   // Vite middleware setup

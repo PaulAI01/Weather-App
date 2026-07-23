@@ -45,7 +45,9 @@ export const SearchBar: React.FC<SearchBarProps> = ({ onSelectCity }) => {
       try {
         const res = await fetch(`/api/weather/geocode?name=${encodeURIComponent(query.trim())}&count=8`);
         if (!res.ok) throw new Error('Geocoding query failed');
-        const data = await res.json();
+        const resText = await res.text();
+        let data: any = {};
+        try { data = JSON.parse(resText); } catch { data = {}; }
         setResults(data.results || []);
       } catch (err) {
         console.error('Search error:', err);
