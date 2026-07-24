@@ -20,6 +20,7 @@ import {
 import { GeocodingResult, WeatherData, PlanningSummary } from '../types/weather';
 import { calculatePlanningSummary } from '../utils/planningEngine';
 import { getWeatherCondition } from '../utils/weatherUtils';
+import { fetchAiPlanningAdvice } from '../services/weatherApi';
 
 interface PlanningRecommendationsProps {
   city: GeocodingResult;
@@ -43,47 +44,27 @@ export const PlanningRecommendations: React.FC<PlanningRecommendationsProps> = (
     const condition = getWeatherCondition(current.weather_code, current.is_day);
 
     try {
-      const res = await fetch('/api/ai-planner', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          city: city.name,
-          current: {
-            temperature_2m: current.temperature_2m,
-            apparent_temperature: current.apparent_temperature,
-            wind_speed_10m: current.wind_speed_10m,
-            relative_humidity_2m: current.relative_humidity_2m,
-            uv_index: current.uv_index,
-            weatherCodeDesc: condition.label,
-          },
-          daily: daily.time.slice(0, 7).map((t, idx) => ({
-            date: t,
-            tempMax: daily.temperature_2m_max[idx],
-            tempMin: daily.temperature_2m_min[idx],
-            precipProb: daily.precipitation_probability_max[idx] || 0,
-            precipSum: daily.precipitation_sum[idx] || 0,
-          })),
-          activityContext,
-        }),
+      const advice = await fetchAiPlanningAdvice({
+        city: city.name,
+        current: {
+          temperature_2m: current.temperature_2m,
+          apparent_temperature: current.apparent_temperature,
+          wind_speed_10m: current.wind_speed_10m,
+          relative_humidity_2m: current.relative_humidity_2m,
+          uv_index: current.uv_index,
+          weatherCodeDesc: condition.label,
+        },
+        daily: daily.time.slice(0, 7).map((t, idx) => ({
+          date: t,
+          tempMax: daily.temperature_2m_max[idx],
+          tempMin: daily.temperature_2m_min[idx],
+          precipProb: daily.precipitation_probability_max[idx] || 0,
+          precipSum: daily.precipitation_sum[idx] || 0,
+        })),
+        activityContext,
       });
 
-      const responseText = await res.text();
-      let resData: any = {};
-      try {
-        resData = JSON.parse(responseText);
-      } catch (jsonErr) {
-        throw new Error(`Server returned invalid response (${res.status})`);
-      }
-
-      if (!res.ok) {
-        throw new Error(resData.error || `AI generation failed (Status ${res.status})`);
-      }
-
-      if (resData.recommendation) {
-        setAiAdvice(resData.recommendation);
-      } else {
-        throw new Error('No recommendation received from server.');
-      }
+      setAiAdvice(advice);
     } catch (err: any) {
       console.error('AI Planner error:', err);
       setAiError(err.message || 'AI planning services unavailable right now.');

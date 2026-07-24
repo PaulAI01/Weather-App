@@ -9,6 +9,7 @@ import {
   MapPin,
 } from 'lucide-react';
 import { GeocodingResult, WeatherData, TempUnit, WindUnit } from './types/weather';
+import { fetchWeatherForecast, fetchGeocoding } from './services/weatherApi';
 import { Navbar } from './components/Navbar';
 import { SearchBar } from './components/SearchBar';
 import { CurrentWeatherCard } from './components/CurrentWeatherCard';
@@ -46,23 +47,7 @@ export default function App() {
     setError(null);
 
     try {
-      const url = `/api/weather/forecast?lat=${city.latitude}&lon=${city.longitude}&timezone=${encodeURIComponent(
-        city.timezone || 'auto'
-      )}`;
-
-      const res = await fetch(url);
-      const resText = await res.text();
-      let data: WeatherData;
-      try {
-        data = JSON.parse(resText);
-      } catch {
-        throw new Error(`Server returned invalid response (${res.status})`);
-      }
-
-      if (!res.ok) {
-        throw new Error((data as any)?.error || `Failed to fetch weather data (Status ${res.status})`);
-      }
-
+      const data = await fetchWeatherForecast(city.latitude, city.longitude, city.timezone);
       setWeatherData(data);
       addRecentSearch(city);
     } catch (err: any) {
@@ -109,26 +94,11 @@ export default function App() {
 
         try {
           // Reverse geocode query
-          const res = await fetch(`/api/weather/geocode?name=${lat.toFixed(2)},${lon.toFixed(2)}&count=1`);
+          const results = await fetchGeocoding(`${lat.toFixed(2)},${lon.toFixed(2)}`, 1);
           let geoCity: GeocodingResult;
 
-          if (res.ok) {
-            const resText = await res.text();
-            let data: any = null;
-            try { data = JSON.parse(resText); } catch { data = null; }
-            if (data && data.results && data.results.length > 0) {
-              geoCity = data.results[0];
-            } else {
-              geoCity = {
-                id: Date.now(),
-                name: 'My Location',
-                latitude: lat,
-                longitude: lon,
-                country: 'Local Device',
-                country_code: '',
-                timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'auto',
-              };
-            }
+          if (results && results.length > 0) {
+            geoCity = results[0];
           } else {
             geoCity = {
               id: Date.now(),

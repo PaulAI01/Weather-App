@@ -3,6 +3,7 @@ import { Search, MapPin, X, Loader2, History, Compass } from 'lucide-react';
 import { GeocodingResult } from '../types/weather';
 import { getCountryFlagEmoji } from '../utils/weatherUtils';
 import { DEFAULT_CITIES, getRecentSearches } from '../utils/storage';
+import { fetchGeocoding } from '../services/weatherApi';
 
 interface SearchBarProps {
   onSelectCity: (city: GeocodingResult) => void;
@@ -43,12 +44,8 @@ export const SearchBar: React.FC<SearchBarProps> = ({ onSelectCity }) => {
     setIsLoading(true);
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/weather/geocode?name=${encodeURIComponent(query.trim())}&count=8`);
-        if (!res.ok) throw new Error('Geocoding query failed');
-        const resText = await res.text();
-        let data: any = {};
-        try { data = JSON.parse(resText); } catch { data = {}; }
-        setResults(data.results || []);
+        const results = await fetchGeocoding(query.trim(), 8);
+        setResults(results || []);
       } catch (err) {
         console.error('Search error:', err);
         setResults([]);
